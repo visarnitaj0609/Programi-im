@@ -1,4 +1,4 @@
-<!doctype html><html lang="sq"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}</style></head><body>
+<!doctype html><html lang="sq"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style></head><body>
 <title>Faturimi pa kode</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
@@ -288,7 +288,8 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
   if (!Array.isArray(S.waiters)) S.waiters = [];
   if (!S.owners) S.owners = {};
   // Herën e parë: kodi i përhershëm 06091983 është aktiv (hiqet ose ndryshohet te "Mbyll ditën")
-  if (S.codeOn === undefined) { S.codeOn = true; S.pin = '7169328553454581'; }
+  // Kodi është gjithmonë aktiv (nuk hiqet); fillimisht 06091983, ndryshohet te "Mbyll ditën"
+  S.codeOn = true; if (!S.pin) S.pin = '7169328553454581';
   N = S.tables = S.tables || N;
   S.waiters.forEach(function (w, i) { if (w.color == null) w.color = i % 6; });
 
@@ -599,13 +600,11 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
     };
     a.appendChild(keep); a.appendChild(close); a.appendChild(del); c.appendChild(a);
     var cb = el('div', 'wadmin'); cb.appendChild(el('h3', null, 'Kodi i mbylljes ditore'));
-    cb.appendChild(el('p', 'hint', S.codeOn ? 'Kodi është aktiv: raporti ditor dhe raportet e ruajtura hapen vetëm me kodin.' : 'Kodi është i fikur: kushdo që e ka programin i hap raportet. Aktivizoje nëse do që vetëm ti t\'i shohësh.'));
+    cb.appendChild(el('p', 'hint', S.codeOn ? 'Raporti ditor, raportet e ruajtura dhe ndryshimi i menusë hapen vetëm me kodin. Kodi fillestar është 06091983; mund ta ndryshosh.' : 'Kodi është i fikur: kushdo që e ka programin i hap raportet. Aktivizoje nëse do që vetëm ti t\'i shohësh.'));
     var ca = el('div', 'actions');
     if (S.codeOn) {
       var chp = el('button', null, 'Ndrysho kodin'); chp.type = 'button'; chp.onclick = function () { showPinBox('change'); };
-      var off = el('button', null, 'Hiq kodin'); off.type = 'button';
-      off.onclick = function () { S.codeOn = false; save(); renderReport(); };
-      ca.appendChild(chp); ca.appendChild(off);
+      ca.appendChild(chp);
     } else {
       var on = el('button', 'primary', 'Aktivizo kodin'); on.type = 'button'; on.onclick = function () { showPinBox('create'); };
       ca.appendChild(on);
