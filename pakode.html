@@ -195,7 +195,7 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
 
 <main class="wrap">
   <header class="top">
-    <h1>Faturimi i Restorantit</h1>
+    <h1 id="restName">Faturimi i Restorantit</h1>
     <div class="day">
       <span><span id="shiftLabel">Ndrimi 1</span> · shitjet: <b id="dayTotal">0,00 €</b></span>
       <span id="dayCount"></span>
@@ -385,6 +385,7 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
 
     if (receipt) {
       var rc = el('div', 'receipt');
+      if ((S.name || '').trim()) rc.appendChild(el('div', 'rs', S.name.trim()));
       rc.appendChild(el('div', 'rt', 'FATURA'));
       rc.appendChild(el('div', 'rs', 'Tavolina ' + receipt.table + ' · ' + receipt.time));
       receipt.lines.forEach(function (l) {
@@ -445,6 +446,7 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
 
     if (kitchen) {
       var kt = el('div', 'receipt ticket');
+      if ((S.name || '').trim()) kt.appendChild(el('div', 'rs', S.name.trim()));
       kt.appendChild(el('div', 'rt', 'KUZHINA'));
       kt.appendChild(el('div', 'rs', 'Tavolina ' + kitchen.table + (kitchen.waiter ? ' · ' + kitchen.waiter : '') + ' · ' + kitchen.time));
       kt.appendChild(el('hr'));
@@ -544,6 +546,11 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
     $('dayCount').textContent = S.day.count + (S.day.count === 1 ? ' faturë' : ' fatura');
   }
 
+  function applyName() {
+    var n = (S.name || '').trim();
+    $('restName').textContent = n || 'Faturimi i Restorantit';
+    try { document.title = n || 'Faturimi i Restorantit'; } catch (e) {}
+  }
   var showReport = false;
   function renderReport() {
     var c = $('report'); c.hidden = !showReport;
@@ -556,6 +563,10 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
     c.appendChild(head);
 
     if (false) c.appendChild(el('p', 'warn', 'Po përdor kodin fillestar të programit. Ndryshoje tani me "Ndrysho kodin" poshtë, që të mos e dijë kushdo që e ka programin.'));
+    var nb = el('div', 'wadmin'); nb.appendChild(el('h3', null, 'Emri i restorantit'));
+    var ni = el('input'); ni.type = 'text'; ni.id = 'rName'; ni.value = S.name || ''; ni.placeholder = 'Shkruaj emrin e restorantit'; ni.setAttribute('aria-label', 'Emri i restorantit'); ni.maxLength = 40;
+    ni.oninput = function () { S.name = ni.value; save(); applyName(); };
+    nb.appendChild(ni); nb.appendChild(el('p', 'hint', 'Shfaqet në krye të programit, në faturë dhe në biletën e kuzhinës.')); c.appendChild(nb);
     var open = 0; for (var t = 1; t <= N; t++) if (count(t) > 0) open++;
     if (open) c.appendChild(el('p', 'warn', open + (open === 1 ? ' tavolinë ka' : ' tavolina kanë') + ' porosi të pafaturuara. Ato nuk futen në raport.'));
 
@@ -1003,7 +1014,7 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
   $('openArchive').onclick = function () { request('archive'); };
 
   $('report').after($('menuEdit'));
-  render(); renderEdit();
+  applyName(); render(); renderEdit();
   // Dita e re fillon vetë, edhe nëse faqja ka qëndruar e hapur gjatë natës
   setInterval(function () { if (rollover()) render(); }, 30000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden && rollover()) render(); });
