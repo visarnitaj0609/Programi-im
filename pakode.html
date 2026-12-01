@@ -223,6 +223,7 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
 
   <section class="card" id="report" aria-label="Raporti ditor" hidden></section>
 
+  <div class="tabs" id="zoneTabs"></div>
   <section aria-label="Tavolinat"><div class="tables" id="tables"></div></section>
 
   <section class="panel" id="panel">
@@ -265,7 +266,7 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
 
 <script>
 (function () {
-  var KEY = 'restoranti-pa-kode-v1', N = 10;
+  var KEY = 'restoranti-pa-kode-v1', N = 6;
   var $ = function (i) { return document.getElementById(i); };
 
   var MENU0 = [
@@ -291,6 +292,7 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
   // Kodi është gjithmonë aktiv (nuk hiqet); fillimisht 06091983, ndryshohet te "Mbyll ditën"
   S.codeOn = true; if (!S.pin) S.pin = '7169328553454581';
   N = S.tables = S.tables || N;
+  var M = S.tablesOut = (S.tablesOut == null ? 4 : S.tablesOut), zone = 'in';
   S.waiters.forEach(function (w, i) { if (w.color == null) w.color = i % 6; });
 
   // Dita dhe ndrimet: raporti përfundon me dorë (ndrimi tjetër fillon vetë), dita e re fillon vetë kur ndërron data
@@ -322,29 +324,41 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
   function sum(t) { return lines(t).reduce(function (s, l) { return s + l.price * l.qty; }, 0); }
   function count(t) { return lines(t).reduce(function (s, l) { return s + l.qty; }, 0); }
   function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function tk(z, n) { return z === 'out' ? 'J' + n : n; }
+  function tl(k) { return typeof k === 'string' ? 'Jashtë ' + k.slice(1) : 'Brenda ' + k; }
 
   function renderTables() {
+    var zt = $('zoneTabs'); zt.innerHTML = '';
+    [['in', 'Brenda', N], ['out', 'Jashtë', M]].forEach(function (z) {
+      var busyN = 0; for (var i = 1; i <= z[2]; i++) if (count(tk(z[0], i)) > 0) busyN++;
+      var tb = el('button', z[0] === zone ? 'on' : '', z[1] + (busyN ? ' · ' + busyN + ' të zëna' : '')); tb.type = 'button';
+      tb.setAttribute('aria-pressed', z[0] === zone ? 'true' : 'false');
+      tb.onclick = function () { zone = z[0]; renderTables(); };
+      zt.appendChild(tb);
+    });
     var box = $('tables'); box.innerHTML = '';
-    for (var t = 1; t <= N; t++) (function (t) {
+    var Z = zone === 'in' ? N : M;
+    if (!Z) { box.appendChild(el('p', 'empty', 'Nuk ka tavolina ' + (zone === 'in' ? 'brenda' : 'jashtë') + '. Shtoji te "Mbyll ditën".')); return; }
+    for (var n = 1; n <= Z; n++) (function (t) {
       var busy = count(t) > 0;
       var o = ownerOf(t), other = !!(o && curW && o.id !== curW.id);
       var b = el('button', 'tbl' + (busy ? ' busy' : '') + (sel === t ? ' sel' : '') + (other ? ' other' : '') + (busy && o ? ' c' + waiterColor(o) : ''));
       b.type = 'button';
-      b.appendChild(el('span', 'n', String(t)));
+      b.appendChild(el('span', 'n', String(typeof t === 'string' ? t.slice(1) : t)));
       b.appendChild(el('span', 's', busy ? eur(sum(t)) : 'E lirë'));
       if (busy && o && o.name) b.appendChild(el('span', 'w', o.name));
-      b.setAttribute('aria-label', 'Tavolina ' + t + (busy ? ', ' + eur(sum(t)) : ', e lirë'));
+      b.setAttribute('aria-label', tl(t) + (busy ? ', ' + eur(sum(t)) : ', e lirë'));
       b.onclick = function () {
         if (!curW) { showPinBox('waiter', { table: t }); return; }
         tryTable(t);
       };
       box.appendChild(b);
-    })(t);
+    })(tk(zone, n));
   }
 
   function renderMenu() {
     var m = $('menu'); m.innerHTML = '';
-    $('menuTitle').textContent = sel ? 'Menuja → Tavolina ' + sel : 'Menuja';
+    $('menuTitle').textContent = sel ? 'Menuja → ' + tl(sel) : 'Menuja';
     var tabs = el('div', 'tabs');
     ['Ushqim', 'Pije'].forEach(function (c) {
       var tb = el('button', c === activeCat ? 'on' : '', c); tb.type = 'button';
@@ -387,7 +401,7 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
       var rc = el('div', 'receipt');
       if ((S.name || '').trim()) rc.appendChild(el('div', 'rs', S.name.trim()));
       rc.appendChild(el('div', 'rt', 'FATURA'));
-      rc.appendChild(el('div', 'rs', 'Tavolina ' + receipt.table + ' · ' + receipt.time));
+      rc.appendChild(el('div', 'rs', tl(receipt.table) + ' · ' + receipt.time));
       receipt.lines.forEach(function (l) {
         var row = el('div', 'rl'); row.appendChild(el('span', null, l.qty + ' x ' + l.name)); row.appendChild(el('span', null, eur(l.qty * l.price))); rc.appendChild(row);
       });
@@ -448,7 +462,7 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
       var kt = el('div', 'receipt ticket');
       if ((S.name || '').trim()) kt.appendChild(el('div', 'rs', S.name.trim()));
       kt.appendChild(el('div', 'rt', 'KUZHINA'));
-      kt.appendChild(el('div', 'rs', 'Tavolina ' + kitchen.table + (kitchen.waiter ? ' · ' + kitchen.waiter : '') + ' · ' + kitchen.time));
+      kt.appendChild(el('div', 'rs', tl(kitchen.table) + (kitchen.waiter ? ' · ' + kitchen.waiter : '') + ' · ' + kitchen.time));
       kt.appendChild(el('hr'));
       kitchen.lines.forEach(function (l) { var kr = el('div', 'rl'); kr.appendChild(el('span', null, l.qty + ' x ' + l.name)); kt.appendChild(kr); });
       c.appendChild(kt);
@@ -457,13 +471,13 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
       kp.onclick = function () {
         var pa = $('printArea'); pa.innerHTML = '';
         pa.appendChild(el('h1', null, 'KUZHINA'));
-        pa.appendChild(el('div', 'pm', 'Tavolina ' + kitchen.table + (kitchen.waiter ? ' · ' + kitchen.waiter : '') + ' · ' + kitchen.time));
+        pa.appendChild(el('div', 'pm', tl(kitchen.table) + (kitchen.waiter ? ' · ' + kitchen.waiter : '') + ' · ' + kitchen.time));
         kitchen.lines.forEach(function (l) { pa.appendChild(el('div', 'pl', l.qty + ' x ' + l.name)); });
         try { window.print(); } catch (e) {}
       };
       var kc = el('button', null, 'Kopjo tekstin'); kc.type = 'button';
       kc.onclick = function () {
-        var txt = 'KUZHINA\nTavolina ' + kitchen.table + (kitchen.waiter ? ' - ' + kitchen.waiter : '') + ' - ' + kitchen.time + '\n' +
+        var txt = 'KUZHINA\n' + tl(kitchen.table) + (kitchen.waiter ? ' - ' + kitchen.waiter : '') + ' - ' + kitchen.time + '\n' +
           kitchen.lines.map(function (l) { return l.qty + ' x ' + l.name; }).join('\n');
         var done = function (ok) { kc.textContent = ok ? 'U kopjua' : 'Nuk u kopjua, bëj screenshot'; };
         try { navigator.clipboard.writeText(txt).then(function () { done(true); }, function () { done(false); }); } catch (e) { done(false); }
@@ -476,7 +490,7 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
       return;
     }
 
-    var head = el('div', 'card-head'); head.appendChild(el('h2', null, 'Tavolina ' + sel)); c.appendChild(head);
+    var head = el('div', 'card-head'); head.appendChild(el('h2', null, tl(sel))); c.appendChild(head);
     var ls = lines(sel);
     if (!ls.length) { c.appendChild(el('p', 'empty', 'Asnjë porosi ende. Prek ushqimet në menu.')); }
     var ul = el('ul', 'lines');
@@ -568,6 +582,7 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
     ni.oninput = function () { S.name = ni.value; save(); applyName(); };
     nb.appendChild(ni); nb.appendChild(el('p', 'hint', 'Shfaqet në krye të programit, në faturë dhe në biletën e kuzhinës.')); c.appendChild(nb);
     var open = 0; for (var t = 1; t <= N; t++) if (count(t) > 0) open++;
+    for (var t2 = 1; t2 <= M; t2++) if (count('J' + t2) > 0) open++;
     if (open) c.appendChild(el('p', 'warn', open + (open === 1 ? ' tavolinë ka' : ' tavolina kanë') + ' porosi të pafaturuara. Ato nuk futen në raport.'));
 
     var items = Object.keys(S.day.items).map(function (k) { return S.day.items[k]; }).sort(function (a, b) { return b.qty - a.qty; });
@@ -638,7 +653,7 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
     function row(cls, a, b) { var r = el('div', 'brow ' + cls); r.appendChild(el('span', null, a)); r.appendChild(el('span', null, b)); return r; }
     mine.slice().reverse().forEach(function (b) {
       var box = el('div', 'bill');
-      var h = el('div', 'bhead'); h.appendChild(el('b', null, 'Fatura #' + b.no + ' · Tavolina ' + b.table)); h.appendChild(el('span', 'hint', b.time)); box.appendChild(h);
+      var h = el('div', 'bhead'); h.appendChild(el('b', null, 'Fatura #' + b.no + ' · ' + tl(b.table))); h.appendChild(el('span', 'hint', b.time)); box.appendChild(h);
       b.lines.forEach(function (l) { box.appendChild(row('', l.qty + ' x ' + l.name, eur(l.qty * l.price))); });
       box.appendChild(row('t', 'Totali', eur(b.total)));
       if (b.given > 0) {
@@ -705,7 +720,7 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
         if (!bl.length) body.appendChild(el('p', 'empty', 'Ky raport nuk ka fatura të ruajtura.'));
         bl.slice().reverse().forEach(function (b) {
           var bb = el('div', 'bill');
-          var bh = el('div', 'bhead'); bh.appendChild(el('b', null, 'Fatura #' + b.no + ' · Tavolina ' + b.table + (b.wname ? ' · ' + b.wname : ''))); bh.appendChild(el('span', 'hint', b.time)); bb.appendChild(bh);
+          var bh = el('div', 'bhead'); bh.appendChild(el('b', null, 'Fatura #' + b.no + ' · ' + tl(b.table) + (b.wname ? ' · ' + b.wname : ''))); bh.appendChild(el('span', 'hint', b.time)); bb.appendChild(bh);
           function row(cls, x, y) { var r = el('div', 'brow ' + cls); r.appendChild(el('span', null, x)); r.appendChild(el('span', null, y)); return r; }
           b.lines.forEach(function (l) { bb.appendChild(row('', l.qty + ' x ' + l.name, eur(l.qty * l.price))); });
           bb.appendChild(row('t', 'Totali', eur(b.total)));
@@ -755,7 +770,7 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
   function tryTable(t) {
     var o = ownerOf(t);
     if (o && o.id !== curW.id && S.waiters.some(function (w) { return w.id === o.id; })) {
-      wNote = 'Tavolina ' + t + ' po shërbehet nga ' + o.name + '. Vetëm ai mund ta hapë.';
+      wNote = tl(t) + ' po shërbehet nga ' + o.name + '. Vetëm ai mund ta hapë.';
       render(); return;
     }
     wNote = ''; sel = t; receipt = null; kitchen = null; render();
@@ -860,26 +875,32 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
   function tablesAdmin() {
     var box = el('div', 'wadmin');
     box.appendChild(el('h3', null, 'Tavolinat'));
-    var row = el('div', 'trow');
-    var minus = el('button', null, '−'); minus.type = 'button'; minus.setAttribute('aria-label', 'Hiq tavolinën e fundit');
-    var cnt = el('span', 'tcount', N + (N === 1 ? ' tavolinë' : ' tavolina'));
-    var plus = el('button', null, '+'); plus.type = 'button'; plus.setAttribute('aria-label', 'Shto një tavolinë');
-    var msg = el('p', 'pinerr'); msg.setAttribute('role', 'alert');
-    minus.onclick = function () {
-      if (N <= 1) { msg.textContent = 'Duhet të ketë të paktën një tavolinë.'; return; }
-      if (count(N) > 0) { msg.textContent = 'Tavolina ' + N + ' ka porosi të hapur. Faturoje ose pastroje para se ta heqësh.'; return; }
-      N = S.tables = N - 1;
-      if (sel && sel > N) { sel = null; receipt = null; kitchen = null; }
-      save(); render();
-    };
-    plus.onclick = function () {
-      if (N >= 40) { msg.textContent = 'Mund të kesh deri në 40 tavolina.'; return; }
-      N = S.tables = N + 1; save(); render();
-    };
-    row.appendChild(minus); row.appendChild(cnt); row.appendChild(plus);
-    box.appendChild(row);
-    box.appendChild(msg);
-    box.appendChild(el('p', 'hint', 'Shtohet ose hiqet tavolina e fundit. Një tavolinë me porosi të hapur nuk hiqet.'));
+    function one(label, z) {
+      var cur = function () { return z === 'in' ? N : M; };
+      var setCur = function (v) { if (z === 'in') N = S.tables = v; else M = S.tablesOut = v; };
+      box.appendChild(el('p', 'hint', label));
+      var row = el('div', 'trow');
+      var minus = el('button', null, '−'); minus.type = 'button'; minus.setAttribute('aria-label', 'Hiq tavolinën e fundit ' + label.toLowerCase());
+      var cnt = el('span', 'tcount', cur() + (cur() === 1 ? ' tavolinë' : ' tavolina'));
+      var plus = el('button', null, '+'); plus.type = 'button'; plus.setAttribute('aria-label', 'Shto një tavolinë ' + label.toLowerCase());
+      var msg = el('p', 'pinerr'); msg.setAttribute('role', 'alert');
+      minus.onclick = function () {
+        if (cur() <= (z === 'in' ? 1 : 0)) { msg.textContent = z === 'in' ? 'Brenda duhet të ketë të paktën një tavolinë.' : 'Nuk ka tavolina jashtë për t\'u hequr.'; return; }
+        var last = tk(z, cur());
+        if (count(last) > 0) { msg.textContent = tl(last) + ' ka porosi të hapur. Faturoje ose pastroje para se ta heqësh.'; return; }
+        setCur(cur() - 1);
+        if (sel === last) { sel = null; receipt = null; kitchen = null; }
+        save(); render();
+      };
+      plus.onclick = function () {
+        if (cur() >= 40) { msg.textContent = 'Mund të kesh deri në 40 tavolina.'; return; }
+        setCur(cur() + 1); save(); render();
+      };
+      row.appendChild(minus); row.appendChild(cnt); row.appendChild(plus);
+      box.appendChild(row); box.appendChild(msg);
+    }
+    one('Brenda', 'in'); one('Jashtë', 'out');
+    box.appendChild(el('p', 'hint', 'Shtohet ose hiqet tavolina e fundit e secilit grup. Një tavolinë me porosi të hapur nuk hiqet.'));
     return box;
   }
 
