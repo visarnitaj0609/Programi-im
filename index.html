@@ -67,6 +67,7 @@ input[type="text"], input[type="number"], input[type="password"], select { font:
 .day b { color: var(--fg); font-family: var(--font-display); font-size: 18px; }
 .day button { min-height: 36px; font-size: 13px; }
 
+.viewing .xmain { display: none !important; }
 .tables { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .tbl { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 6px; min-height: 92px; padding: 10px 12px; text-align: left; background: var(--free); color: var(--free-fg); border: 2px solid transparent; }
 .tbl .n { font-family: var(--font-display); font-weight: 700; font-size: 22px; line-height: 1; }
@@ -197,18 +198,20 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
   <header class="top">
     <h1 id="restName">Faturimi i Restorantit</h1>
     <div class="day">
-      <span><span id="shiftLabel">Ndrimi 1</span> · shitjet: <b id="dayTotal">0,00 €</b></span>
-      <span id="dayCount"></span>
-      <button type="button" id="openReport">Mbyll ditën</button>
+      <span hidden><span id="shiftLabel">Ndrimi 1</span> · shitjet: <b id="dayTotal">0,00 €</b></span>
+      <span id="dayCount" hidden></span>
+      <button type="button" id="openReport">Settings</button>
       <button type="button" id="openBills">Faturat</button>
+      <button type="button" id="openSettle">Barazo ditën</button>
       <button type="button" id="openArchive">Raportet e ruajtura</button>
     </div>
   </header>
 
   <section class="card" id="billsList" aria-label="Faturat e ditës" hidden></section>
   <section class="card" id="archive" aria-label="Raportet e ruajtura" hidden></section>
+  <section class="card" id="settle" aria-label="Barazo ditën" hidden></section>
 
-  <div class="wbar" id="wbar"></div>
+  <div class="wbar xmain" id="wbar"></div>
 
   <section class="card" id="pinBox" aria-label="Kodi" hidden>
     <form id="pinForm" class="pinform">
@@ -223,10 +226,10 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
 
   <section class="card" id="report" aria-label="Raporti ditor" hidden></section>
 
-  <div class="tabs" id="zoneTabs"></div>
-  <section aria-label="Tavolinat"><div class="tables" id="tables"></div></section>
+  <div class="tabs xmain" id="zoneTabs"></div>
+  <section class="xmain" aria-label="Tavolinat"><div class="tables" id="tables"></div></section>
 
-  <section class="panel" id="panel">
+  <section class="panel xmain" id="panel">
     <div class="card" id="menuCard">
       <div class="card-head"><h2 id="menuTitle">Menuja</h2></div>
       <div id="menu"></div>
@@ -289,7 +292,17 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
   if (!Array.isArray(S.waiters)) S.waiters = [];
   if (!S.owners) S.owners = {};
   N = S.tables = S.tables || N;
-  var M = S.tablesOut = (S.tablesOut == null ? 4 : S.tablesOut), zone = 'in';
+  if (S.tablesOut == null) S.tablesOut = 4;
+  if (!S.zn) S.zn = { p1: 4, p2: 4 };
+  if (!S.zname) S.zname = {};
+  var ZONES = ['in', 'out', 'p1', 'p2'], zone = 'in';
+  var ZDEF = { 'in': 'Tavolinat brenda', out: 'Tavolinat jashtë', p1: 'Porosi jashtë lokalit', p2: 'Porosi me vete delivery' };
+  var ZLAB = { 'in': 'Tavolina brenda', out: 'Tavolina jashtë', p1: 'Porosi jashtë lokalit', p2: 'Porosi me vete delivery' };
+  function zLab(z) { var v = (S.zname[z] || '').trim(); return v || ZLAB[z]; }
+  var ZPRE = { out: 'J', p1: 'P', p2: 'Q' };
+  function zName(z) { var v = (S.zname[z] || '').trim(); return v || ZDEF[z]; }
+  function zCount(z) { return z === 'in' ? N : (z === 'out' ? S.tablesOut : S.zn[z]); }
+  function zSet(z, v) { if (z === 'in') N = S.tables = v; else if (z === 'out') S.tablesOut = v; else S.zn[z] = v; }
   S.waiters.forEach(function (w, i) { if (w.color == null) w.color = i % 6; });
 
   // Dita dhe ndrimet: raporti përfundon me dorë (ndrimi tjetër fillon vetë), dita e re fillon vetë kur ndërron data
@@ -321,21 +334,21 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
   function sum(t) { return lines(t).reduce(function (s, l) { return s + l.price * l.qty; }, 0); }
   function count(t) { return lines(t).reduce(function (s, l) { return s + l.qty; }, 0); }
   function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
-  function tk(z, n) { return z === 'out' ? 'J' + n : n; }
-  function tl(k) { return typeof k === 'string' ? 'Jashtë ' + k.slice(1) : 'Brenda ' + k; }
+  function tk(z, n) { return z === 'in' ? n : ZPRE[z] + n; }
+  function tl(k) { if (typeof k !== 'string') return zLab('in') + ' ' + k; var c = k.charAt(0); return zLab(c === 'J' ? 'out' : (c === 'P' ? 'p1' : 'p2')) + ' ' + k.slice(1); }
 
   function renderTables() {
     var zt = $('zoneTabs'); zt.innerHTML = '';
-    [['in', 'Brenda', N], ['out', 'Jashtë', M]].forEach(function (z) {
-      var busyN = 0; for (var i = 1; i <= z[2]; i++) if (count(tk(z[0], i)) > 0) busyN++;
-      var tb = el('button', z[0] === zone ? 'on' : '', z[1] + (busyN ? ' · ' + busyN + ' të zëna' : '')); tb.type = 'button';
-      tb.setAttribute('aria-pressed', z[0] === zone ? 'true' : 'false');
-      tb.onclick = function () { zone = z[0]; renderTables(); };
+    ZONES.forEach(function (z) {
+      var busyN = 0; for (var i = 1; i <= zCount(z); i++) if (count(tk(z, i)) > 0) busyN++;
+      var tb = el('button', z === zone ? 'on' : '', zName(z) + (busyN ? ' · ' + busyN + ' të zëna' : '')); tb.type = 'button';
+      tb.setAttribute('aria-pressed', z === zone ? 'true' : 'false');
+      tb.onclick = function () { zone = z; renderTables(); };
       zt.appendChild(tb);
     });
     var box = $('tables'); box.innerHTML = '';
-    var Z = zone === 'in' ? N : M;
-    if (!Z) { box.appendChild(el('p', 'empty', 'Nuk ka tavolina ' + (zone === 'in' ? 'brenda' : 'jashtë') + '. Shtoji te "Mbyll ditën".')); return; }
+    var Z = zCount(zone);
+    if (!Z) { box.appendChild(el('p', 'empty', 'Nuk ka vende te "' + zName(zone) + '". Shtoji te "Settings".')); return; }
     for (var n = 1; n <= Z; n++) (function (t) {
       var busy = count(t) > 0;
       var o = ownerOf(t), other = !!(o && curW && o.id !== curW.id);
@@ -563,13 +576,115 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
     try { document.title = n || 'Faturimi i Restorantit'; } catch (e) {}
   }
   var showReport = false;
+  var showSettle = false, sOpen = {};
+  function renderSettle() {
+    syncView();
+    var c = $('settle'); c.hidden = !showSettle;
+    if (!showSettle) return;
+    c.innerHTML = '';
+    var head = el('div', 'card-head');
+    head.appendChild(el('h2', null, 'Barazo ditën · Ndrimi ' + S.day.shift));
+    head.appendChild(el('span', 'hint', new Date().toLocaleDateString('sq')));
+    c.appendChild(head);
+    var openN = 0; for (var t = 1; t <= N; t++) if (count(t) > 0) openN++;
+    ZONES.forEach(function (z) { if (z === 'in') return; for (var i2 = 1; i2 <= zCount(z); i2++) if (count(tk(z, i2)) > 0) openN++; });
+    if (openN) c.appendChild(el('p', 'warn', openN + (openN === 1 ? ' tavolinë ka' : ' tavolina kanë') + ' porosi të pafaturuara. Ato nuk futen në raport.'));
+    var ditems = Object.keys(S.day.items).map(function (k) { return S.day.items[k]; }).sort(function (a, b) { return b.qty - a.qty; });
+    var dpieces = ditems.reduce(function (s, i) { return s + i.qty; }, 0);
+    var dtot = el('div', 'rtotal'); dtot.appendChild(el('span', null, 'Pazari ditor')); dtot.appendChild(el('span', null, eur(S.day.total)));
+    c.appendChild(dtot);
+    c.appendChild(el('p', 'hint', S.day.count + (S.day.count === 1 ? ' faturë' : ' fatura') + ' · ' + dpieces + ' artikuj të shitur'));
+    if (!ditems.length) {
+      c.appendChild(el('p', 'empty', 'Ende nuk ka shitje në raport.'));
+    } else {
+      c.appendChild(el('h3', null, 'Artikujt e shitur'));
+      var dh = el('div', 'rrow h'); dh.appendChild(el('span', null, 'Artikulli')); dh.appendChild(el('span', null, 'Copë')); dh.appendChild(el('span', null, 'Shuma')); c.appendChild(dh);
+      ditems.forEach(function (it) { var dr = el('div', 'rrow'); dr.appendChild(el('span', null, it.name)); dr.appendChild(el('span', null, String(it.qty))); dr.appendChild(el('span', null, eur(it.total))); c.appendChild(dr); });
+    }
+    var bills = S.day.bills;
+    if (bills.length) c.appendChild(el('h3', null, 'Kamarierët'));
+    if (!bills.length) c.appendChild(el('p', 'empty', 'Ende nuk ka fatura në këtë ndrim. Shfaqen këtu kur kamarierët faturojnë.'));
+    if (!S.day.settle) S.day.settle = {};
+    var map = {}, order = [];
+    bills.forEach(function (b) {
+      var k = b.wid || 'none';
+      if (!map[k]) { map[k] = { name: b.wname || 'Pa kamarier', bills: [], total: 0 }; order.push(k); }
+      map[k].bills.push(b); map[k].total += b.total;
+    });
+    order.sort(function (a, b) { return map[b].total - map[a].total; });
+    function row(cls, x, y) { var r = el('div', 'brow ' + cls); r.appendChild(el('span', null, x)); r.appendChild(el('span', null, y)); return r; }
+    order.forEach(function (k) {
+      var m = map[k], box = el('div', 'bill');
+      var h = el('div', 'bhead'); h.appendChild(el('b', null, m.name)); h.appendChild(el('b', null, eur(m.total))); box.appendChild(h);
+      box.appendChild(el('p', 'hint', m.bills.length + (m.bills.length === 1 ? ' faturë' : ' fatura')));
+      box.appendChild(row('', 'Duhet të dorëzojë', eur(m.total)));
+      var inp = el('input'); inp.type = 'text'; inp.inputMode = 'decimal'; inp.autocomplete = 'off'; inp.id = 'sg-' + k; inp.placeholder = 'Sa para dorëzoi (p.sh. 125,50)';
+      inp.setAttribute('aria-label', 'Paratë e dorëzuara nga ' + m.name);
+      if (S.day.settle[k] != null) inp.value = String(S.day.settle[k]).replace('.', ',');
+      var diff = el('p', 'rtotal'); diff.setAttribute('aria-live', 'polite');
+      function upd() {
+        var raw = String(inp.value).trim();
+        if (!raw) { diff.textContent = ''; return; }
+        var v = parseFloat(raw.replace(',', '.')); if (!isFinite(v)) { diff.textContent = ''; return; }
+        var d = Math.round((v - m.total) * 100) / 100;
+        diff.textContent = d === 0 ? 'Barazuar ✓' : (d < 0 ? 'Mungon ' + eur(-d) : 'Teprica ' + eur(d));
+      }
+      inp.oninput = function () {
+        var raw = String(inp.value).trim(), v = parseFloat(raw.replace(',', '.'));
+        if (!raw || !isFinite(v)) delete S.day.settle[k]; else S.day.settle[k] = v;
+        save(); upd();
+      };
+      upd();
+      box.appendChild(inp); box.appendChild(diff);
+      var id = 'settle|' + k, open = !!sOpen[id];
+      var tg = el('button', null, open ? 'Fshih detajet' : 'Shiko çfarë ka bërë'); tg.type = 'button'; tg.setAttribute('aria-expanded', open ? 'true' : 'false');
+      tg.onclick = function () { sOpen[id] = !open; renderSettle(); };
+      box.appendChild(tg);
+      if (open) {
+        var items = {};
+        m.bills.forEach(function (b) { b.lines.forEach(function (l) { var key = l.name + '|' + l.price; var it = items[key] || (items[key] = { name: l.name, qty: 0, total: 0 }); it.qty += l.qty; it.total += l.qty * l.price; }); });
+        var list = Object.keys(items).map(function (x) { return items[x]; }).sort(function (a, b) { return b.qty - a.qty; });
+        var det = el('div', 'wdetail');
+        det.appendChild(el('h3', null, 'Artikujt e shitur'));
+        var dh = el('div', 'rrow h'); dh.appendChild(el('span', null, 'Artikulli')); dh.appendChild(el('span', null, 'Copë')); dh.appendChild(el('span', null, 'Shuma')); det.appendChild(dh);
+        list.forEach(function (it) { var ir = el('div', 'rrow'); ir.appendChild(el('span', null, it.name)); ir.appendChild(el('span', null, String(it.qty))); ir.appendChild(el('span', null, eur(it.total))); det.appendChild(ir); });
+        det.appendChild(el('h3', null, 'Faturat e tij'));
+        m.bills.forEach(function (b) {
+          var bb = el('div', 'bill');
+          var bh = el('div', 'bhead'); bh.appendChild(el('b', null, 'Fatura #' + b.no + ' · ' + tl(b.table))); bh.appendChild(el('span', 'hint', b.time)); bb.appendChild(bh);
+          b.lines.forEach(function (l) { bb.appendChild(row('', l.qty + ' x ' + l.name, eur(l.qty * l.price))); });
+          bb.appendChild(row('t', 'Totali', eur(b.total)));
+          if (b.given > 0) { bb.appendChild(row('', 'Klienti dha', eur(b.given))); bb.appendChild(row('ch', 'Kusuri', eur(b.change))); }
+          det.appendChild(bb);
+        });
+        box.appendChild(det);
+      }
+      c.appendChild(box);
+    });
+    var keep = el('button', 'primary', 'Përfundo raportin'); keep.type = 'button'; keep.disabled = !S.day.count;
+    keep.onclick = function () {
+      var id = nid();
+      S.history.push({ id: id, date: new Date().toISOString(), dateKey: S.day.dateKey, shift: S.day.shift, total: S.day.total, count: S.day.count, items: S.day.items, bills: S.day.bills });
+      S.day = { total: 0, count: 0, items: {}, bills: [], started: new Date().toISOString(), dateKey: S.day.dateKey, shift: S.day.shift + 1 };
+      showReport = false; showBills = false; showSettle = false; showArchive = true; archView[id] = 'report'; confirmReset = false;
+      save(); render();
+      if ($('archive').scrollIntoView) $('archive').scrollIntoView({ block: 'start' });
+    };
+    var a = el('div', 'actions'); var cl = el('button', null, 'Mbyll raportin'); cl.type = 'button';
+    cl.onclick = function () { showSettle = false; if (!showReport && !showArchive) unlocked = false; renderSettle(); };
+    a.appendChild(keep); a.appendChild(cl); c.appendChild(a);
+    c.appendChild(el('p', 'hint', '"Përfundo raportin" e ruan këtë ndrim te "Raportet e ruajtura" me faturat e tij dhe fillon vetë ndrimin e ri të së njëjtës ditë. Shkruaj sa para të dorëzoi kamarieri dhe programi tregon nëse mungojnë ose teprojnë. Shumat ruhen deri sa ndrimi të përfundojë.'));
+  }
+
+  function syncView() { $('panel').parentNode.classList.toggle('viewing', !!(showReport || showBills || showArchive || showSettle)); }
   function renderReport() {
+    syncView();
     var c = $('report'); c.hidden = !showReport;
     $('menuEdit').hidden = !showReport;
     if (!showReport) return;
     c.innerHTML = '';
     var head = el('div', 'card-head');
-    head.appendChild(el('h2', null, 'Raporti ditor · Ndrimi ' + S.day.shift));
+    head.appendChild(el('h2', null, 'Settings'));
     head.appendChild(el('span', 'hint', new Date().toLocaleDateString('sq')));
     c.appendChild(head);
 
@@ -578,28 +693,6 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
     var ni = el('input'); ni.type = 'text'; ni.id = 'rName'; ni.value = S.name || ''; ni.placeholder = 'Shkruaj emrin e restorantit'; ni.setAttribute('aria-label', 'Emri i restorantit'); ni.maxLength = 40;
     ni.oninput = function () { S.name = ni.value; save(); applyName(); };
     nb.appendChild(ni); nb.appendChild(el('p', 'hint', 'Shfaqet në krye të programit, në faturë dhe në biletën e kuzhinës.')); c.appendChild(nb);
-    var open = 0; for (var t = 1; t <= N; t++) if (count(t) > 0) open++;
-    for (var t2 = 1; t2 <= M; t2++) if (count('J' + t2) > 0) open++;
-    if (open) c.appendChild(el('p', 'warn', open + (open === 1 ? ' tavolinë ka' : ' tavolina kanë') + ' porosi të pafaturuara. Ato nuk futen në raport.'));
-
-    var items = Object.keys(S.day.items).map(function (k) { return S.day.items[k]; }).sort(function (a, b) { return b.qty - a.qty; });
-    if (!items.length) {
-      c.appendChild(el('p', 'empty', 'Ende nuk ka shitje në raport.'));
-    } else {
-      var h = el('div', 'rrow h');
-      h.appendChild(el('span', null, 'Artikulli')); h.appendChild(el('span', null, 'Copë')); h.appendChild(el('span', null, 'Shuma'));
-      c.appendChild(h);
-      items.forEach(function (it) {
-        var r = el('div', 'rrow');
-        r.appendChild(el('span', null, it.name)); r.appendChild(el('span', null, String(it.qty))); r.appendChild(el('span', null, eur(it.total)));
-        c.appendChild(r);
-      });
-    }
-    var pieces = items.reduce(function (s, i) { return s + i.qty; }, 0);
-    var tot = el('div', 'rtotal'); tot.appendChild(el('span', null, 'Pazari ditor')); tot.appendChild(el('span', null, eur(S.day.total)));
-    c.appendChild(tot);
-    c.appendChild(el('p', 'hint', S.day.count + (S.day.count === 1 ? ' faturë' : ' fatura') + ' · ' + pieces + ' artikuj të shitur'));
-    c.appendChild(waiterSummary(S.day.bills, 'day', renderReport));
     c.appendChild(waitersAdmin());
     c.appendChild(tablesAdmin());
 
@@ -625,12 +718,13 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
     };
     var chpin = el('button', null, 'Ndrysho kodin'); chpin.type = 'button';
     chpin.onclick = function () { showPinBox('change'); };
-    a.appendChild(keep); a.appendChild(close); a.appendChild(del); a.appendChild(chpin); c.appendChild(a);
-    c.appendChild(el('p', 'hint', '"Përfundo raportin" e ruan këtë ndrim te "Raportet e ruajtura" me faturat e tij dhe fillon vetë raportin e ri të së njëjtës ditë. Dita e re fillon vetë kur ndërron data. Raporti i ruajtur fshihet vetëm kur ti e fshin.'));
+    a.appendChild(del); a.appendChild(chpin); c.appendChild(a);
+    c.appendChild(el('p', 'hint', 'Pazari ditor, "Përfundo raportin" dhe "Mbyll raportin" gjenden te "Barazo ditën". Dita e re fillon vetë kur ndërron data. Raporti i ruajtur fshihet vetëm kur ti e fshin.'));
   }
 
   var showBills = false;
   function renderBills() {
+    syncView();
     var c = $('billsList'); c.hidden = !showBills;
     if (!showBills) return;
     c.innerHTML = '';
@@ -661,12 +755,47 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
     c.appendChild(el('p', 'hint', 'Këtu shfaqen vetëm faturat e tua. Faturat e të gjithë kamarierëve i sheh vetëm pronari te raportet.'));
   }
 
-  var showArchive = false, archView = {}, archDel = null, archDelTimer = null;
+  var showArchive = false, archView = {}, archDel = null, archDelTimer = null, archMode = 'list', archMonth = null;
   var WD = ['E diel', 'E hënë', 'E martë', 'E mërkurë', 'E enjte', 'E premte', 'E shtunë'];
   var MN = ['janar', 'shkurt', 'mars', 'prill', 'maj', 'qershor', 'korrik', 'gusht', 'shtator', 'tetor', 'nëntor', 'dhjetor'];
   function dayStr(dt) { return WD[dt.getDay()] + ', ' + dt.getDate() + ' ' + MN[dt.getMonth()] + ' ' + dt.getFullYear(); }
 
+  function monthOf(d) { return (d.dateKey || keyOf(new Date(d.date))).slice(0, 7); }
+  function monthView() {
+    var box = el('div');
+    var months = {}; S.history.forEach(function (d) { months[monthOf(d)] = 1; });
+    var keys = Object.keys(months).sort().reverse();
+    if (!keys.length) { box.appendChild(el('p', 'empty', 'Ende nuk ke raporte të ruajtura për të bërë raport mujor.')); return box; }
+    if (!archMonth || !months[archMonth]) archMonth = keys[0];
+    var sl = el('select'); sl.id = 'monthSel'; sl.setAttribute('aria-label', 'Muaji');
+    keys.forEach(function (k) { var o = el('option', null, MN[parseInt(k.slice(5, 7), 10) - 1] + ' ' + k.slice(0, 4)); o.value = k; sl.appendChild(o); });
+    sl.value = archMonth; sl.onchange = function () { archMonth = sl.value; renderArchive(); };
+    box.appendChild(sl);
+    var list = S.history.filter(function (d) { return monthOf(d) === archMonth; });
+    var total = 0, cnt = 0, bills = [], items = {};
+    list.forEach(function (d) {
+      total += d.total || 0; cnt += d.count || 0; bills = bills.concat(d.bills || []);
+      Object.keys(d.items || {}).forEach(function (k) {
+        var it = d.items[k], m = items[it.name] || (items[it.name] = { name: it.name, qty: 0, total: 0 });
+        m.qty += it.qty; m.total += it.total;
+      });
+    });
+    var days = {}; list.forEach(function (d) { days[d.dateKey || keyOf(new Date(d.date))] = 1; });
+    var tot = el('div', 'rtotal'); tot.appendChild(el('span', null, 'Pazari i muajit')); tot.appendChild(el('span', null, eur(total))); box.appendChild(tot);
+    box.appendChild(el('p', 'hint', Object.keys(days).length + ' ditë · ' + cnt + (cnt === 1 ? ' faturë' : ' fatura') + ' · ' + list.length + (list.length === 1 ? ' raport i ruajtur' : ' raporte të ruajtura')));
+    box.appendChild(waiterSummary(bills, 'month|' + archMonth, renderArchive));
+    var arr = Object.keys(items).map(function (k) { return items[k]; }).sort(function (a, b) { return b.qty - a.qty; });
+    box.appendChild(el('h3', null, 'Artikujt e shitur gjatë muajit'));
+    if (arr.length) {
+      var h = el('div', 'rrow h'); h.appendChild(el('span', null, 'Artikulli')); h.appendChild(el('span', null, 'Copë')); h.appendChild(el('span', null, 'Shuma')); box.appendChild(h);
+      arr.forEach(function (it) { var r = el('div', 'rrow'); r.appendChild(el('span', null, it.name)); r.appendChild(el('span', null, String(it.qty))); r.appendChild(el('span', null, eur(it.total))); box.appendChild(r); });
+    }
+    box.appendChild(el('p', 'hint', 'Llogaritet vetëm nga ditët e ruajtura te "Raportet e ruajtura". Raporti i ditës së sotme futet pasi ta përfundosh me "Përfundo raportin".'));
+    return box;
+  }
+
   function renderArchive() {
+    syncView();
     var c = $('archive'); c.hidden = !showArchive;
     if (!showArchive) return;
     c.innerHTML = '';
@@ -674,7 +803,21 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
     head.appendChild(el('h2', null, 'Raportet e ruajtura'));
     head.appendChild(el('span', 'hint', S.history.length + (S.history.length === 1 ? ' ditë' : ' ditë')));
     c.appendChild(head);
-    if (!S.history.length) c.appendChild(el('p', 'empty', 'Ende nuk ke raporte të ruajtura. Te "Mbyll ditën" shtyp "Përfundo raportin".'));
+    var mt = el('div', 'tabs');
+    [['list', 'Ditët'], ['month', 'Raporti mujor']].forEach(function (p) {
+      var b = el('button', archMode === p[0] ? 'on' : '', p[1]); b.type = 'button'; b.setAttribute('aria-pressed', archMode === p[0] ? 'true' : 'false');
+      b.onclick = function () { archMode = p[0]; renderArchive(); };
+      mt.appendChild(b);
+    });
+    c.appendChild(mt);
+    if (archMode === 'month') {
+      c.appendChild(monthView());
+      var ma = el('div', 'actions'); var mc = el('button', null, 'Mbyll listën'); mc.type = 'button';
+      mc.onclick = function () { showArchive = false; if (!showReport) unlocked = false; renderArchive(); };
+      ma.appendChild(mc); c.appendChild(ma);
+      return;
+    }
+    if (!S.history.length) c.appendChild(el('p', 'empty', 'Ende nuk ke raporte të ruajtura. Te "Barazo ditën" shtyp "Përfundo raportin".'));
 
     S.history.slice().reverse().forEach(function (d) {
       var box = el('div', 'bill');
@@ -866,37 +1009,38 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
 
   function tablesAdmin() {
     var box = el('div', 'wadmin');
-    box.appendChild(el('h3', null, 'Tavolinat'));
-    function one(label, z) {
-      var cur = function () { return z === 'in' ? N : M; };
-      var setCur = function (v) { if (z === 'in') N = S.tables = v; else M = S.tablesOut = v; };
-      box.appendChild(el('p', 'hint', label));
+    box.appendChild(el('h3', null, 'Tavolinat dhe grupet'));
+    box.appendChild(el('p', 'hint', 'Çdo grup ka butonin e vet sipër tavolinave. Mund t\'i ndryshosh emrat siç do (p.sh. "Terasa", "Dërgesa") dhe sa vende ka secili.'));
+    function one(z) {
+      var ni = el('input'); ni.type = 'text'; ni.id = 'zn-' + z; ni.value = S.zname[z] || ''; ni.placeholder = ZDEF[z]; ni.maxLength = 30; ni.setAttribute('aria-label', 'Emri i grupit ' + ZDEF[z]);
+      ni.oninput = function () { S.zname[z] = ni.value; save(); renderTables(); };
+      box.appendChild(ni);
       var row = el('div', 'trow');
-      var minus = el('button', null, '−'); minus.type = 'button'; minus.setAttribute('aria-label', 'Hiq tavolinën e fundit ' + label.toLowerCase());
-      var cnt = el('span', 'tcount', cur() + (cur() === 1 ? ' tavolinë' : ' tavolina'));
-      var plus = el('button', null, '+'); plus.type = 'button'; plus.setAttribute('aria-label', 'Shto një tavolinë ' + label.toLowerCase());
+      var minus = el('button', null, '−'); minus.type = 'button'; minus.setAttribute('aria-label', 'Hiq vendin e fundit te ' + ZDEF[z]);
+      var cnt = el('span', 'tcount', zCount(z) + (zCount(z) === 1 ? ' vend' : ' vende'));
+      var plus = el('button', null, '+'); plus.type = 'button'; plus.setAttribute('aria-label', 'Shto një vend te ' + ZDEF[z]);
       var msg = el('p', 'pinerr'); msg.setAttribute('role', 'alert');
       minus.onclick = function () {
-        if (cur() <= (z === 'in' ? 1 : 0)) { msg.textContent = z === 'in' ? 'Brenda duhet të ketë të paktën një tavolinë.' : 'Nuk ka tavolina jashtë për t\'u hequr.'; return; }
-        var last = tk(z, cur());
+        if (zCount(z) <= (z === 'in' ? 1 : 0)) { msg.textContent = z === 'in' ? 'Duhet të ketë të paktën një tavolinë.' : 'Nuk ka vende për t\'u hequr.'; return; }
+        var last = tk(z, zCount(z));
         if (count(last) > 0) { msg.textContent = tl(last) + ' ka porosi të hapur. Faturoje ose pastroje para se ta heqësh.'; return; }
-        setCur(cur() - 1);
+        zSet(z, zCount(z) - 1);
         if (sel === last) { sel = null; receipt = null; kitchen = null; }
         save(); render();
       };
       plus.onclick = function () {
-        if (cur() >= 40) { msg.textContent = 'Mund të kesh deri në 40 tavolina.'; return; }
-        setCur(cur() + 1); save(); render();
+        if (zCount(z) >= 40) { msg.textContent = 'Mund të kesh deri në 40 vende.'; return; }
+        zSet(z, zCount(z) + 1); save(); render();
       };
       row.appendChild(minus); row.appendChild(cnt); row.appendChild(plus);
       box.appendChild(row); box.appendChild(msg);
     }
-    one('Brenda', 'in'); one('Jashtë', 'out');
-    box.appendChild(el('p', 'hint', 'Shtohet ose hiqet tavolina e fundit e secilit grup. Një tavolinë me porosi të hapur nuk hiqet.'));
+    ZONES.forEach(one);
+    box.appendChild(el('p', 'hint', 'Shtohet ose hiqet vendi i fundit i secilit grup. Një vend me porosi të hapur nuk hiqet.'));
     return box;
   }
 
-  function render() { renderWbar(); renderTables(); renderMenu(); renderBill(); renderDay(); renderReport(); renderBills(); renderArchive(); }
+  function render() { renderWbar(); renderTables(); renderMenu(); renderBill(); renderDay(); renderReport(); renderBills(); renderArchive(); renderSettle(); }
 
   $('addDish').onsubmit = function (e) {
     e.preventDefault();
@@ -978,15 +1122,15 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
   function getPin() { try { var v = localStorage.getItem(PINKEY); if (v) return v; } catch (e) {} return memPin || DEFAULT_PIN; }
   function setPin(p) { var h = hashPin(p); memPin = h; try { localStorage.setItem(PINKEY, h); } catch (e) {} }
 
-  function isOpen(w) { return w === 'report' ? showReport : (w === 'bills' ? showBills : showArchive); }
+  function isOpen(w) { return w === 'report' ? showReport : (w === 'bills' ? showBills : (w === 'settle' ? showSettle : showArchive)); }
   function openPanel(w) {
     var was = isOpen(w);
-    showReport = showBills = showArchive = false; confirmReset = false; archDel = null;
+    showReport = showBills = showArchive = showSettle = false; confirmReset = false; archDel = null;
     $('pinBox').hidden = true;
-    if (!was) { if (w === 'report') showReport = true; else if (w === 'bills') showBills = true; else showArchive = true; }
-    if (!showReport && !showArchive) unlocked = false;
-    renderReport(); renderBills(); renderArchive();
-    var id = w === 'report' ? 'report' : (w === 'bills' ? 'billsList' : 'archive');
+    if (!was) { if (w === 'report') showReport = true; else if (w === 'bills') showBills = true; else if (w === 'settle') showSettle = true; else showArchive = true; }
+    if (!showReport && !showArchive && !showSettle) unlocked = false;
+    renderReport(); renderBills(); renderArchive(); renderSettle();
+    var id = w === 'report' ? 'report' : (w === 'bills' ? 'billsList' : (w === 'settle' ? 'settle' : 'archive'));
     if (!was && $(id).scrollIntoView) $(id).scrollIntoView({ block: 'start' });
   }
   function request(w) {
@@ -1000,7 +1144,7 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
     $('pinBox').hidden = false;
     $('pinTitle').textContent = mode === 'waiter' ? 'Fut kodin tënd' : (mode === 'enter' ? 'Fut kodin e pronarit' : (mode === 'create' ? 'Vendos kodin e pronarit' : 'Vendos kodin e ri'));
     $('pinHint').textContent = mode === 'waiter'
-      ? (S.waiters.length ? 'Pas hyrjes shikon dhe faturon vetëm tavolinat dhe faturat e tua.' : 'Ende nuk ka kamarierë të regjistruar. Pronari i shton te "Mbyll ditën", me kodin e tij.')
+      ? (S.waiters.length ? 'Pas hyrjes shikon dhe faturon vetëm tavolinat dhe faturat e tua.' : 'Ende nuk ka kamarierë të regjistruar. Pronari i shton te "Settings", me kodin e tij.')
       : (mode === 'enter' ? 'Raporti ditor dhe raportet e ruajtura hapen vetëm me kodin e pronarit.' : 'Zgjidh 4 deri në 8 shifra. Mbaje mend, sepse pa të nuk hapen raportet.');
     $('pinInput2').hidden = !two;
     $('pinInput').value = ''; $('pinInput2').value = ''; $('pinErr').textContent = '';
@@ -1037,6 +1181,7 @@ details.edit summary { cursor: pointer; font-weight: 600; min-height: 44px; disp
   $('openReport').onclick = function () { request('report'); };
   $('openBills').onclick = function () { request('bills'); };
   $('openArchive').onclick = function () { request('archive'); };
+  $('openSettle').onclick = function () { request('settle'); };
 
   $('report').after($('menuEdit'));
   applyName(); render(); renderEdit();
